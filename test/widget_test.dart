@@ -1,30 +1,63 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 
+import 'package:expense_ai_tracker/features/auth/data/auth_repository.dart';
+import 'package:expense_ai_tracker/features/expense/data/expense_repository.dart';
+import 'package:expense_ai_tracker/features/receipt_scanner/data/scanned_receipt_model.dart';
 import 'package:expense_ai_tracker/main.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  group('ScannedReceipt & Items JSON Tests', () {
+    test('ScannedReceipt.fromJson parses AI response accurately', () {
+      final sampleJson = {
+        'merchantName': 'Indomaret Point',
+        'date': '2026-11-18',
+        'category': 'Belanja Harian',
+        'totalAmount': 25500,
+        'notes': 'Belanja camilan',
+        'items': [
+          {'name': 'Kopi Kenangan Mantan', 'quantity': 1, 'price': 15000},
+          {'name': 'Roti Tawar', 'quantity': 1, 'price': 10500},
+        ],
+      };
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+      final receipt = ScannedReceipt.fromJson(sampleJson);
+      expect(receipt.merchantName, 'Indomaret Point');
+      expect(receipt.category, 'Belanja Harian');
+      expect(receipt.totalAmount, 25500);
+      expect(receipt.items.length, 2);
+      expect(receipt.items.first.name, 'Kopi Kenangan Mantan');
+    });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    test('ExpenseRepository.parseItemsJson handles valid and empty JSON', () {
+      const rawJson = '[{"name":"Nasi Goreng","quantity":2,"price":18000}]';
+      final items = ExpenseRepository.parseItemsJson(rawJson);
+      expect(items.length, 1);
+      expect(items.first.name, 'Nasi Goreng');
+      expect(items.first.quantity, 2);
+      expect(items.first.price, 18000);
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+      expect(ExpenseRepository.parseItemsJson(null), isEmpty);
+      expect(ExpenseRepository.parseItemsJson(''), isEmpty);
+    });
+  });
+
+  testWidgets('Redirects to LoginScreen when user is not logged in', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authStateProvider.overrideWith((ref) => Stream.value(null)),
+        ],
+        child: const ExpenseTrackerApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Expense AI Tracker'), findsOneWidget);
+    expect(find.text('Lanjutkan dengan Google'), findsOneWidget);
+    expect(find.byIcon(Icons.receipt_long_rounded), findsOneWidget);
   });
 }

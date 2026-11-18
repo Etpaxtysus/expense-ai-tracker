@@ -45,6 +45,16 @@ class AppDatabase extends _$AppDatabase {
         .watch();
   }
 
+  Future<List<Expense>> getUserExpenses(String uid) {
+    return (select(expenses)..where((t) => t.userId.equals(uid))).get();
+  }
+
+  Future<List<Expense>> getUnsyncedExpenses(String uid) {
+    return (select(expenses)
+          ..where((t) => t.userId.equals(uid) & t.isSynced.equals(false)))
+        .get();
+  }
+
   Future<void> insertExpense(ExpensesCompanion entry) =>
       into(expenses).insertOnConflictUpdate(entry);
 
