@@ -357,4 +357,50 @@ class ExpenseRepository {
       isFromAi: expense.isFromAi,
     );
   }
+
+  Future<File> _getBudgetFile(String userId) async {
+    final appDir = await getApplicationDocumentsDirectory();
+    return File(p.join(appDir.path, 'budget_$userId.json'));
+  }
+
+  /// Mengambil target budget bulanan dari penyimpanan lokal (atau Cloud Firestore jika belum ada)
+  Future<int> getMonthlyBudget(String userId) async {
+    int localBudget = 0;
+    try {
+      final file = await _getBudgetFile(userId);
+      if (file.existsSync()) {
+        final map = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+        localBudget = (map['monthlyBudget'] as num?)?.toInt() ?? 0;
+      }
+    } catch (_) {}
+
+    try {
+      final doc = await _firestore.collection('users').doc(userId).get();
+      if (doc.exists) {
+        final cloudBudget = (doc.data()?['monthlyBudget'] as num?)?.toInt();
+        if (cloudBudget != null) {
+          final file = await _getBudgetFile(userId);
+          await file.writeAsString(jsonEncode({'monthlyBudget': cloudBudget}));
+          return cloudBudget;
+        }
+      }
+    } catch (_) {}
+
+    return localBudget;
+  }
+
+  /// Menyimpan target budget bulanan ke penyimpanan lokal dan Cloud Firestore
+  Future<void> setMonthlyBudget(String userId, int budget) async {
+    try {
+      final file = await _getBudgetFile(userId);
+      await file.writeAsString(jsonEncode({'monthlyBudget': budget}));
+    } catch (_) {}
+
+    try {
+      await _firestore.collection('users').doc(userId).set({
+        'monthlyBudget': budget,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    } catch (_) {}
+  }
 }
