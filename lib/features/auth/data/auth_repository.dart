@@ -13,18 +13,19 @@ final authStateProvider = StreamProvider<User?>((ref) {
 class AuthRepository {
   final FirebaseAuth _firebaseAuth;
   final GoogleSignIn _googleSignIn;
-  bool _isGoogleInitialized = false;
+  Future<void>? _initFuture;
 
   AuthRepository(this._firebaseAuth, this._googleSignIn);
 
   Stream<User?> get authStateChanges => _firebaseAuth.authStateChanges();
   User? get currentUser => _firebaseAuth.currentUser;
 
+  Future<void> _ensureGoogleInitialized() {
+    return _initFuture ??= _googleSignIn.initialize();
+  }
+
   Future<UserCredential> signInWithGoogle() async {
-    if (!_isGoogleInitialized) {
-      await _googleSignIn.initialize();
-      _isGoogleInitialized = true;
-    }
+    await _ensureGoogleInitialized();
 
     // Memicu pop-up pemilihan akun Google (API google_sign_in v7.x)
     final GoogleSignInAccount googleUser = await _googleSignIn.authenticate();
@@ -38,8 +39,11 @@ class AuthRepository {
   }
 
   Future<void> signOut() async {
-    if (_isGoogleInitialized) {
+    try {
+      await _ensureGoogleInitialized();
       await _googleSignIn.signOut();
+    } catch (_) {
+      // Abaikan jika GoogleSignIn gagal sign out saat offline
     }
     await _firebaseAuth.signOut();
   }

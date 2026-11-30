@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -7,11 +8,18 @@ import '../../features/dashboard/presentation/dashboard_screen.dart';
 import '../../features/expense/presentation/expense_form_screen.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
-  final authState = ref.watch(authStateProvider);
+  final authRefreshNotifier = ValueNotifier<int>(0);
+  ref.onDispose(authRefreshNotifier.dispose);
 
-  return GoRouter(
+  ref.listen(authStateProvider, (_, _) {
+    authRefreshNotifier.value++;
+  });
+
+  final router = GoRouter(
     initialLocation: '/',
+    refreshListenable: authRefreshNotifier,
     redirect: (context, state) {
+      final authState = ref.read(authStateProvider);
       if (authState.isLoading) return null;
 
       final isLoggedIn = authState.value != null;
@@ -33,4 +41,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
     ],
   );
+
+  ref.onDispose(router.dispose);
+  return router;
 });
