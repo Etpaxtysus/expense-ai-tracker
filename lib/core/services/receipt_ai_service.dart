@@ -98,4 +98,54 @@ Aturan:
     final Map<String, dynamic> jsonMap = jsonDecode(cleanJson);
     return ScannedReceipt.fromJson(jsonMap);
   }
+
+  /// Mengubah kalimat teks biasa (misal: "Makan siang nasi padang 28rb dan es teh 5rb")
+  /// menjadi struktur ScannedReceipt secara otomatis menggunakan Gemini AI.
+  Future<ScannedReceipt> parseNaturalLanguageExpense(String textInput) async {
+    final today = DateTime.now().toIso8601String().split('T').first;
+    final prompt = TextPart('''
+Ubah kalimat catatan pengeluaran berikut menjadi format JSON persis seperti struktur di bawah ini.
+Kalimat pengguna: "$textInput"
+
+Struktur JSON yang wajib dikembalikan:
+{
+  "merchantName": "Nama toko/warung atau ringkasan keperluan utama",
+  "date": "$today",
+  "category": "Pilih satu: Makanan & Minuman, Belanja Harian, Transportasi, Tagihan & Utilitas, Kesehatan, Hiburan, Lainnya",
+  "totalAmount": 0,
+  "notes": "Catatan tambahan jika relevan",
+  "items": [
+    {"name": "Nama barang/item", "quantity": 1, "price": 0}
+  ]
+}
+Aturan:
+- Ubah singkatan seperti "28rb", "28k", "1,5jt" menjadi angka bulat (28000, 1500000).
+- Jika pengguna menyebutkan beberapa barang dan harganya, masukkan masing-masing ke dalam array "items" dan jumlahkan ke dalam "totalAmount".
+- Pastikan "price" adalah harga satuan per 1 quantity.
+''');
+
+    GenerateContentResponse? response;
+    for (int attempt = 1; attempt <= 2; attempt++) {
+      try {
+        response = await _model.generateContent([Content.multi([prompt])]);
+        break;
+      } catch (e) {
+        if (attempt == 2 || !e.toString().contains('503')) rethrow;
+        await Future.delayed(const Duration(seconds: 2));
+      }
+    }
+
+    final rawText = response?.text;
+    if (rawText == null || rawText.isEmpty) {
+      throw Exception('AI tidak dapat memproses kalimat tersebut.');
+    }
+
+    final cleanJson = rawText
+        .replaceAll('```json', '')
+        .replaceAll('```', '')
+        .trim();
+
+    final Map<String, dynamic> jsonMap = jsonDecode(cleanJson);
+    return ScannedReceipt.fromJson(jsonMap);
+  }
 }

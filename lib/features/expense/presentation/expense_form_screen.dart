@@ -211,6 +211,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
           _items.add(result);
         }
       });
+      _recalculateTotalFromItems();
     }
   }
 
@@ -449,26 +450,18 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
             ),
             const SizedBox(height: 24),
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
-                  'Rincian Item Barang:',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                const Expanded(
+                  child: Text(
+                    'Rincian Item Barang:',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-                Row(
-                  children: [
-                    if (_items.isNotEmpty)
-                      TextButton.icon(
-                        onPressed: _recalculateTotalFromItems,
-                        icon: const Icon(Icons.calculate_outlined, size: 18),
-                        label: const Text('Hitung Total'),
-                      ),
-                    TextButton.icon(
-                      onPressed: () => _showItemDialog(),
-                      icon: const Icon(Icons.add, size: 18),
-                      label: const Text('Tambah'),
-                    ),
-                  ],
+                TextButton.icon(
+                  onPressed: () => _showItemDialog(),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Tambah'),
                 ),
               ],
             ),
@@ -510,6 +503,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                           tooltip: 'Hapus item',
                           onPressed: () {
                             setState(() => _items.removeAt(index));
+                            _recalculateTotalFromItems();
                           },
                         ),
                       ],
