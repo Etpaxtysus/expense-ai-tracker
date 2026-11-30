@@ -3,7 +3,7 @@
     <uses-permission android:name="android.permission.CAMERA"/>
     
     <application
-        android:label="expense_ai_tracker"
+        android:label="Expense AI Tracker"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
