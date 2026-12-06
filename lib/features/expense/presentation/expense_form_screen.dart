@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/database/app_database.dart';
+import '../../../core/utils/category_helper.dart';
+import '../../../l10n/app_localizations.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../receipt_scanner/data/scanned_receipt_model.dart';
 import '../data/expense_repository.dart';
@@ -42,16 +44,6 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
   String? _imagePath;
   bool _isSaving = false;
 
-  final List<String> _categories = const [
-    'Makanan & Minuman',
-    'Belanja Harian',
-    'Transportasi',
-    'Tagihan & Utilitas',
-    'Kesehatan',
-    'Hiburan',
-    'Lainnya',
-  ];
-
   @override
   void initState() {
     super.initState();
@@ -65,9 +57,9 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
       );
       _notesController = TextEditingController(text: existing.notes ?? '');
       _selectedDate = existing.transactionDate;
-      _selectedCategory = _categories.contains(existing.category)
+      _selectedCategory = CategoryHelper.all.contains(existing.category)
           ? existing.category
-          : _categories.first;
+          : CategoryHelper.all.first;
       _items = ExpenseRepository.parseItemsJson(existing.itemsJson);
       _imagePath = widget.args?.receiptImage?.path ?? existing.imagePath;
     } else {
@@ -82,9 +74,9 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
       _notesController = TextEditingController(text: scanned?.notes ?? '');
       _selectedDate = scanned?.transactionDate ?? DateTime.now();
       _selectedCategory =
-          (scanned != null && _categories.contains(scanned.category))
+          (scanned != null && CategoryHelper.all.contains(scanned.category))
           ? scanned.category
-          : _categories.first;
+          : CategoryHelper.all.first;
       _items = scanned?.items != null ? List.from(scanned!.items) : [];
       _imagePath = widget.args?.receiptImage?.path;
     }
@@ -125,6 +117,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
     ScannedReceiptItem? existingItem,
     int? index,
   }) async {
+    final l10n = AppLocalizations.of(context)!;
     final nameCtrl = TextEditingController(text: existingItem?.name ?? '');
     final qtyCtrl = TextEditingController(
       text: (existingItem?.quantity ?? 1).toString(),
@@ -136,13 +129,17 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
     final result = await showDialog<ScannedReceiptItem>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(existingItem == null ? 'Tambah Item' : 'Edit Item'),
+        title: Text(
+          existingItem == null
+              ? l10n.addItemDialogTitle
+              : l10n.editItemDialogTitle,
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: nameCtrl,
-              decoration: const InputDecoration(labelText: 'Nama Barang'),
+              decoration: InputDecoration(labelText: l10n.itemNameLabel),
               autofocus: true,
             ),
             const SizedBox(height: 12),
@@ -153,7 +150,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                   child: TextField(
                     controller: qtyCtrl,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Jumlah'),
+                    decoration: InputDecoration(labelText: l10n.itemQtyLabel),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -162,8 +159,8 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                   child: TextField(
                     controller: priceCtrl,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Harga Satuan (Rp)',
+                    decoration: InputDecoration(
+                      labelText: l10n.itemPriceLabel,
                     ),
                   ),
                 ),
@@ -174,7 +171,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
+            child: Text(l10n.cancel),
           ),
           FilledButton(
             onPressed: () {
@@ -197,7 +194,7 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                 ),
               );
             },
-            child: const Text('Simpan'),
+            child: Text(l10n.save),
           ),
         ],
       ),
@@ -272,8 +269,10 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
       if (mounted) context.pop();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Gagal menyimpan: $e')));
+        final l10n = AppLocalizations.of(context)!;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.saveFailed(e.toString()))),
+        );
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -282,6 +281,9 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final localeCode = Localizations.localeOf(context).languageCode;
+    final colorScheme = Theme.of(context).colorScheme;
     final isEditing = widget.args?.existingExpense != null;
     final isFromAi =
         widget.args?.scannedReceipt != null ||
@@ -300,10 +302,10 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
       appBar: AppBar(
         title: Text(
           isEditing
-              ? 'Edit Pengeluaran'
+              ? l10n.formTitleEdit
               : (widget.args?.scannedReceipt != null
-                    ? 'Review Hasil Scan AI'
-                    : 'Catat Pengeluaran'),
+                    ? l10n.formTitleReviewAi
+                    : l10n.formTitleNew),
         ),
       ),
       body: Form(
@@ -316,18 +318,20 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                 margin: const EdgeInsets.only(bottom: 16),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: Colors.teal.shade50,
+                  color: colorScheme.primaryContainer.withValues(alpha: 0.45),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.teal.shade200),
+                  border: Border.all(
+                    color: colorScheme.primary.withValues(alpha: 0.3),
+                  ),
                 ),
-                child: const Row(
+                child: Row(
                   children: [
-                    Icon(Icons.auto_awesome, color: Colors.teal),
-                    SizedBox(width: 12),
+                    Icon(Icons.auto_awesome, color: colorScheme.primary),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        'Diekstrak oleh Gemini AI. Anda dapat mengedit detail atau rincian item di bawah.',
-                        style: TextStyle(fontSize: 13),
+                        l10n.aiExtractedBanner,
+                        style: const TextStyle(fontSize: 13),
                       ),
                     ),
                   ],
@@ -360,14 +364,18 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                           color: Colors.black54,
                           borderRadius: BorderRadius.circular(20),
                         ),
-                        child: const Row(
+                        child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.zoom_in, color: Colors.white, size: 16),
-                            SizedBox(width: 4),
+                            const Icon(
+                              Icons.zoom_in,
+                              color: Colors.white,
+                              size: 16,
+                            ),
+                            const SizedBox(width: 4),
                             Text(
-                              'Perbesar Struk',
-                              style: TextStyle(
+                              l10n.zoomReceipt,
+                              style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 11,
                               ),
@@ -381,32 +389,32 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
               ),
             TextFormField(
               controller: _merchantController,
-              decoration: const InputDecoration(
-                labelText: 'Nama Toko / Warung / Keperluan',
-                prefixIcon: Icon(Icons.storefront),
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                labelText: l10n.merchantFieldLabel,
+                prefixIcon: const Icon(Icons.storefront),
+                border: const OutlineInputBorder(),
               ),
               validator: (val) =>
-                  val == null || val.trim().isEmpty ? 'Wajib diisi' : null,
+                  val == null || val.trim().isEmpty ? l10n.fieldRequired : null,
             ),
             const SizedBox(height: 16),
             TextFormField(
               controller: _amountController,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Total Pengeluaran (Rp)',
-                prefixIcon: Icon(Icons.payments_outlined),
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                labelText: l10n.amountFieldLabel,
+                prefixIcon: const Icon(Icons.payments_outlined),
+                border: const OutlineInputBorder(),
               ),
               validator: (val) {
                 if (val == null || val.trim().isEmpty) {
-                  return 'Nominal wajib diisi';
+                  return l10n.amountRequired;
                 }
                 final numVal = int.tryParse(
                   val.replaceAll(RegExp(r'[^0-9]'), ''),
                 );
                 if (numVal == null || numVal <= 0) {
-                  return 'Masukkan nominal yang valid';
+                  return l10n.amountInvalid;
                 }
                 return null;
               },
@@ -414,13 +422,18 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
             const SizedBox(height: 16),
             DropdownButtonFormField<String>(
               initialValue: _selectedCategory,
-              decoration: const InputDecoration(
-                labelText: 'Kategori',
-                prefixIcon: Icon(Icons.category_outlined),
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                labelText: l10n.categoryFieldLabel,
+                prefixIcon: const Icon(Icons.category_outlined),
+                border: const OutlineInputBorder(),
               ),
-              items: _categories
-                  .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+              items: CategoryHelper.all
+                  .map(
+                    (c) => DropdownMenuItem(
+                      value: c,
+                      child: Text(CategoryHelper.localizedName(l10n, c)),
+                    ),
+                  )
                   .toList(),
               onChanged: (val) {
                 if (val != null) setState(() => _selectedCategory = val);
@@ -430,48 +443,56 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
             InkWell(
               onTap: _pickDate,
               child: InputDecorator(
-                decoration: const InputDecoration(
-                  labelText: 'Tanggal Transaksi',
-                  prefixIcon: Icon(Icons.calendar_today),
-                  border: OutlineInputBorder(),
+                decoration: InputDecoration(
+                  labelText: l10n.dateFieldLabel,
+                  prefixIcon: const Icon(Icons.calendar_today),
+                  border: const OutlineInputBorder(),
                 ),
-                child: Text(DateFormat('dd MMMM yyyy').format(_selectedDate)),
+                child: Text(
+                  DateFormat('dd MMMM yyyy', localeCode).format(_selectedDate),
+                ),
               ),
             ),
             const SizedBox(height: 16),
             TextFormField(
               controller: _notesController,
               maxLines: 2,
-              decoration: const InputDecoration(
-                labelText: 'Catatan Tambahan (Opsional)',
-                prefixIcon: Icon(Icons.notes),
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                labelText: l10n.notesFieldLabel,
+                prefixIcon: const Icon(Icons.notes),
+                border: const OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 24),
             Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'Rincian Item Barang:',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                    l10n.itemsSectionTitle,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 15,
+                    ),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
                 TextButton.icon(
                   onPressed: () => _showItemDialog(),
                   icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Tambah'),
+                  label: Text(l10n.addItem),
                 ),
               ],
             ),
             const SizedBox(height: 4),
             if (_items.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 8),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
                 child: Text(
-                  'Belum ada rincian item. Tekan "+ Tambah" jika ingin mencatat rincian barang.',
-                  style: TextStyle(color: Colors.grey, fontSize: 13),
+                  l10n.emptyItemsHint,
+                  style: TextStyle(
+                    color: colorScheme.onSurfaceVariant,
+                    fontSize: 13,
+                  ),
                 ),
               )
             else
@@ -495,12 +516,12 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                           style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
                         IconButton(
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.delete_outline,
                             size: 18,
-                            color: Colors.redAccent,
+                            color: colorScheme.error,
                           ),
-                          tooltip: 'Hapus item',
+                          tooltip: l10n.deleteItemTooltip,
                           onPressed: () {
                             setState(() => _items.removeAt(index));
                             _recalculateTotalFromItems();
@@ -529,8 +550,8 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                   : const Icon(Icons.save),
               label: Text(
                 _isSaving
-                    ? 'Menyimpan...'
-                    : (isEditing ? 'Simpan Perubahan' : 'Simpan Pengeluaran'),
+                    ? l10n.saving
+                    : (isEditing ? l10n.saveChanges : l10n.saveExpense),
               ),
             ),
           ],

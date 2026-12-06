@@ -41,7 +41,7 @@ class ReceiptAiService {
 
     final imageBytes = compressedBytes ?? await imageFile.readAsBytes();
     debugPrint(
-      '🤖 [AI Scanner] Mengirim ${(imageBytes.length / 1024).toStringAsFixed(1)} KB ke Gemini...',
+      '🤖 [AI Scanner] Mengirim ${(imageBytes.length / 1024).toStringAsFixed(1)} KB ke AI...',
     );
 
     final today = DateTime.now().toIso8601String().split('T').first;
@@ -100,7 +100,7 @@ Aturan:
   }
 
   /// Mengubah kalimat teks biasa (misal: "Makan siang nasi padang 28rb dan es teh 5rb")
-  /// menjadi struktur ScannedReceipt secara otomatis menggunakan Gemini AI.
+  /// menjadi struktur ScannedReceipt secara otomatis menggunakan AI.
   Future<ScannedReceipt> parseNaturalLanguageExpense(String textInput) async {
     final today = DateTime.now().toIso8601String().split('T').first;
     final prompt = TextPart('''

@@ -2,18 +2,19 @@ import 'dart:io';
 
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
 import '../../../core/database/app_database.dart';
 import '../../../core/services/receipt_ai_service.dart';
+import '../../../core/settings/app_settings_provider.dart';
+import '../../../core/utils/category_helper.dart';
+import '../../../l10n/app_localizations.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../expense/data/expense_repository.dart';
 import '../../expense/presentation/expense_form_screen.dart';
+import '../../profile/presentation/profile_screen.dart';
 import '../../receipt_scanner/data/document_scanner_service.dart';
 
 enum ExpensePeriodFilter {
@@ -40,26 +41,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   String _searchQuery = '';
   String? _selectedCategoryFilter;
   final TextEditingController _searchController = TextEditingController();
-  int _monthlyBudget = 0;
   ExpensePeriodFilter _selectedPeriod = ExpensePeriodFilter.thisMonth;
   DateTimeRange? _customDateRange;
-
-  static const Map<String, Color> _categoryColors = {
-    'Makanan & Minuman': Colors.teal,
-    'Belanja Harian': Colors.orange,
-    'Transportasi': Colors.blue,
-    'Tagihan & Utilitas': Colors.purple,
-    'Kesehatan': Colors.redAccent,
-    'Hiburan': Colors.amber,
-    'Lainnya': Colors.blueGrey,
-  };
 
   @override
   void initState() {
     super.initState();
-    // Jalankan sinkronisasi 2 arah & muat budget otomatis saat Dashboard dibuka
+    // Jalankan sinkronisasi 2 arah otomatis saat Dashboard dibuka
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _loadBudget();
       _syncCloudData();
     });
   }
@@ -70,84 +59,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     super.dispose();
   }
 
-  Future<void> _loadBudget() async {
-    final user = ref.read(authRepositoryProvider).currentUser;
-    if (user == null) return;
-    final budget = await ref
-        .read(expenseRepositoryProvider)
-        .getMonthlyBudget(user.uid);
-    if (mounted) {
-      setState(() => _monthlyBudget = budget);
-    }
-  }
-
-  Future<void> _showBudgetDialog(NumberFormat currencyFormat) async {
-    final user = ref.read(authRepositoryProvider).currentUser;
-    if (user == null) return;
-
-    final ctrl = TextEditingController(
-      text: _monthlyBudget > 0 ? _monthlyBudget.toString() : '',
-    );
-
-    final newBudget = await showDialog<int>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Target Anggaran Bulanan'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Tetapkan batas pengeluaran bulanan Anda untuk memantau pemakaian anggaran.',
-              style: TextStyle(fontSize: 13, color: Colors.grey),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: ctrl,
-              keyboardType: TextInputType.number,
-              autofocus: true,
-              decoration: const InputDecoration(
-                labelText: 'Batas Anggaran per Bulan (Rp)',
-                hintText: 'Contoh: 3000000',
-                prefixIcon: Icon(Icons.account_balance_wallet_outlined),
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          if (_monthlyBudget > 0)
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, 0),
-              child: const Text(
-                'Reset',
-                style: TextStyle(color: Colors.redAccent),
-              ),
-            ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final cleaned = ctrl.text.replaceAll(RegExp(r'[^0-9]'), '');
-              final val = int.tryParse(cleaned) ?? 0;
-              Navigator.pop(ctx, val);
-            },
-            child: const Text('Simpan'),
-          ),
-        ],
-      ),
-    );
-
-    if (newBudget != null) {
-      setState(() => _monthlyBudget = newBudget);
-      await ref
-          .read(expenseRepositoryProvider)
-          .setMonthlyBudget(user.uid, newBudget);
-    }
-  }
-
   Future<void> _syncCloudData({bool showFeedback = false}) async {
     final user = ref.read(authRepositoryProvider).currentUser;
     if (user == null || _isSyncing) return;
@@ -155,11 +66,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     setState(() => _isSyncing = true);
     try {
       await ref.read(expenseRepositoryProvider).syncWithCloud(user.uid);
+      await ref.read(monthlyBudgetProvider.notifier).refresh();
       if (showFeedback && mounted) {
+        final l10n = AppLocalizations.of(context)!;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Sinkronisasi Cloud selesai'),
-            duration: Duration(seconds: 2),
+          SnackBar(
+            content: Text(l10n.syncCompleted),
+            duration: const Duration(seconds: 2),
           ),
         );
       }
@@ -178,7 +91,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
       setState(() => _isScanning = true);
 
-      // 2. Kirim gambar ke Gemini Flash via Firebase AI
+      // 2. Kirim gambar ke layanan AI
       final scannedData = await ref
           .read(receiptAiServiceProvider)
           .analyzeReceiptImage(imageFile);
@@ -195,9 +108,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       );
     } catch (e) {
       if (mounted) {
+        final l10n = AppLocalizations.of(context)!;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Gagal memindai struk: $e'),
+            content: Text(l10n.scanFailed(e.toString())),
             backgroundColor: Colors.redAccent,
           ),
         );
@@ -208,18 +122,23 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   }
 
   Future<void> _showQuickTextAiDialog() async {
+    final l10n = AppLocalizations.of(context)!;
     final textCtrl = TextEditingController();
     final input = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.auto_awesome, color: Colors.teal, size: 22),
-            SizedBox(width: 8),
+            Icon(
+              Icons.auto_awesome,
+              color: Theme.of(ctx).colorScheme.primary,
+              size: 22,
+            ),
+            const SizedBox(width: 8),
             Expanded(
               child: Text(
-                'Catat Cepat dengan AI',
-                style: TextStyle(fontSize: 18),
+                l10n.quickTextDialogTitle,
+                style: const TextStyle(fontSize: 18),
               ),
             ),
           ],
@@ -228,19 +147,21 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Ketik pengeluaran Anda dengan kalimat bebas, Gemini AI akan memecah item & kategorinya otomatis.',
-              style: TextStyle(fontSize: 13, color: Colors.grey),
+            Text(
+              l10n.quickTextDialogDesc,
+              style: TextStyle(
+                fontSize: 13,
+                color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+              ),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: textCtrl,
               autofocus: true,
               maxLines: 3,
-              decoration: const InputDecoration(
-                hintText:
-                    'Contoh: Makan siang nasi padang 28rb dan es teh 5rb di RM Sederhana',
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                hintText: l10n.quickTextDialogHint,
+                border: const OutlineInputBorder(),
               ),
             ),
           ],
@@ -248,7 +169,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
+            child: Text(l10n.cancel),
           ),
           FilledButton.icon(
             onPressed: () {
@@ -257,7 +178,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               Navigator.pop(ctx, val);
             },
             icon: const Icon(Icons.auto_awesome, size: 18),
-            label: const Text('Proses AI'),
+            label: Text(l10n.processWithAi),
           ),
         ],
       ),
@@ -277,9 +198,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       );
     } catch (e) {
       if (mounted) {
+        final l10nNow = AppLocalizations.of(context)!;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Gagal memproses kalimat: $e'),
+            content: Text(l10nNow.quickTextFailed(e.toString())),
             backgroundColor: Colors.redAccent,
           ),
         );
@@ -290,6 +212,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   }
 
   void _showExpenseDetailSheet(Expense item, NumberFormat currencyFormat) {
+    final l10n = AppLocalizations.of(context)!;
+    final localeCode = Localizations.localeOf(context).languageCode;
     final items = ExpenseRepository.parseItemsJson(item.itemsJson);
     final localImage =
         item.imagePath != null && File(item.imagePath!).existsSync()
@@ -303,6 +227,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) {
+        final colorScheme = Theme.of(ctx).colorScheme;
         return DraggableScrollableSheet(
           expand: false,
           initialChildSize: 0.65,
@@ -319,7 +244,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     height: 4,
                     margin: const EdgeInsets.only(bottom: 16),
                     decoration: BoxDecoration(
-                      color: Colors.grey.shade300,
+                      color: colorScheme.outlineVariant,
                       borderRadius: BorderRadius.circular(4),
                     ),
                   ),
@@ -330,11 +255,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     CircleAvatar(
                       radius: 22,
                       backgroundColor: item.isFromAi
-                          ? Colors.teal.shade100
-                          : Colors.grey.shade200,
+                          ? colorScheme.primaryContainer
+                          : colorScheme.surfaceContainerHighest,
                       child: Icon(
                         item.isFromAi ? Icons.auto_awesome : Icons.receipt_long,
-                        color: Colors.teal.shade800,
+                        color: item.isFromAi
+                            ? colorScheme.onPrimaryContainer
+                            : colorScheme.onSurfaceVariant,
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -351,10 +278,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '${item.category} • ${DateFormat('dd MMMM yyyy').format(item.transactionDate)}',
+                            '${CategoryHelper.localizedName(l10n, item.category)} • ${DateFormat('dd MMMM yyyy', localeCode).format(item.transactionDate)}',
                             style: TextStyle(
                               fontSize: 13,
-                              color: Colors.grey.shade600,
+                              color: colorScheme.onSurfaceVariant,
                             ),
                           ),
                         ],
@@ -368,7 +295,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.bold,
-                            color: Colors.teal.shade800,
+                            color: colorScheme.primary,
                           ),
                         ),
                         const SizedBox(height: 4),
@@ -386,7 +313,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                             ),
                             const SizedBox(width: 4),
                             Text(
-                              item.isSynced ? 'Tersinkron' : 'Offline',
+                              item.isSynced
+                                  ? l10n.syncedLabel
+                                  : l10n.offlineLabel,
                               style: TextStyle(
                                 fontSize: 11,
                                 color: item.isSynced
@@ -402,9 +331,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 ),
                 const Divider(height: 28),
                 if (localImage != null) ...[
-                  const Text(
-                    'Foto Struk:',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                  Text(
+                    l10n.receiptPhotoLabel,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   GestureDetector(
@@ -450,16 +382,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   const SizedBox(height: 16),
                 ],
                 if (item.notes != null && item.notes!.isNotEmpty) ...[
-                  const Text(
-                    'Catatan:',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                  Text(
+                    l10n.notesLabel,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
                   ),
                   const SizedBox(height: 4),
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: Colors.grey.shade100,
+                      color: colorScheme.surfaceContainerHighest,
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(item.notes!),
@@ -468,7 +403,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 ],
                 if (items.isNotEmpty) ...[
                   Text(
-                    'Rincian Item (${items.length} barang):',
+                    l10n.itemsDetailLabel(items.length),
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 14,
@@ -500,8 +435,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       flex: 2,
                       child: OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.redAccent,
-                          side: const BorderSide(color: Colors.redAccent),
+                          foregroundColor: colorScheme.error,
+                          side: BorderSide(color: colorScheme.error),
                           padding: const EdgeInsets.symmetric(
                             horizontal: 10,
                             vertical: 12,
@@ -518,8 +453,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                           }
                         },
                         icon: const Icon(Icons.delete_outline, size: 18),
-                        label: const Text(
-                          'Hapus',
+                        label: Text(
+                          l10n.delete,
                           maxLines: 1,
                           softWrap: false,
                           overflow: TextOverflow.visible,
@@ -544,8 +479,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                           );
                         },
                         icon: const Icon(Icons.edit_outlined, size: 18),
-                        label: const Text(
-                          'Edit Transaksi',
+                        label: Text(
+                          l10n.editExpense,
                           maxLines: 1,
                           softWrap: false,
                           overflow: TextOverflow.ellipsis,
@@ -566,22 +501,29 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     Expense item,
     NumberFormat currencyFormat,
   ) async {
+    final l10n = AppLocalizations.of(context)!;
     final result = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Hapus Transaksi?'),
+        title: Text(l10n.deleteConfirmTitle),
         content: Text(
-          'Apakah Anda yakin ingin menghapus transaksi "${item.merchantName}" sebesar ${currencyFormat.format(item.amount)}?',
+          l10n.deleteConfirmBody(
+            item.merchantName,
+            currencyFormat.format(item.amount),
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Batal'),
+            child: Text(l10n.cancel),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(ctx).colorScheme.error,
+              foregroundColor: Theme.of(ctx).colorScheme.onError,
+            ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Hapus'),
+            child: Text(l10n.delete),
           ),
         ],
       ),
@@ -597,13 +539,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     await repo.deleteExpense(user.uid, item.id);
 
     if (!mounted) return;
+    final l10n = AppLocalizations.of(context)!;
     ScaffoldMessenger.of(context).clearSnackBars();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Transaksi "${item.merchantName}" dihapus'),
+        content: Text(l10n.expenseDeleted(item.merchantName)),
         duration: const Duration(seconds: 5),
         action: SnackBarAction(
-          label: 'Urungkan',
+          label: l10n.undoDelete,
           onPressed: () {
             repo.restoreExpense(item);
           },
@@ -612,7 +555,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
-  List<Expense> _filterExpensesByPeriod(List<Expense> allExpenses) {
+  List<Expense> _filterExpensesByPeriod(
+    List<Expense> allExpenses,
+    AppLocalizations l10n,
+  ) {
     final now = DateTime.now();
     final todayStart = DateTime(now.year, now.month, now.day);
     final query = _searchQuery.trim().toLowerCase();
@@ -624,13 +570,21 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         return false;
       }
 
-      // 2. Filter Pencarian (Nama Toko, Kategori, Catatan, atau Rincian Item Struk)
+      // 2. Filter Pencarian (Nama Toko, Kategori, Kategori Terjemahan, Catatan, atau Item Struk)
       if (query.isNotEmpty) {
         final matchMerchant = item.merchantName.toLowerCase().contains(query);
         final matchCategory = item.category.toLowerCase().contains(query);
+        final matchLocalizedCategory = CategoryHelper.localizedName(
+          l10n,
+          item.category,
+        ).toLowerCase().contains(query);
         final matchNotes = (item.notes ?? '').toLowerCase().contains(query);
         final matchItems = (item.itemsJson ?? '').toLowerCase().contains(query);
-        if (!matchMerchant && !matchCategory && !matchNotes && !matchItems) {
+        if (!matchMerchant &&
+            !matchCategory &&
+            !matchLocalizedCategory &&
+            !matchNotes &&
+            !matchItems) {
           return false;
         }
       }
@@ -669,14 +623,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     }).toList();
   }
 
-  Widget _buildSearchAndCategoryBar() {
+  Widget _buildSearchAndCategoryBar(AppLocalizations l10n) {
     if (!_isSearchOpen &&
         _searchQuery.isEmpty &&
         _selectedCategoryFilter == null) {
       return const SizedBox.shrink();
     }
-
-    final categories = _categoryColors.keys.toList();
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
@@ -688,7 +640,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               controller: _searchController,
               onChanged: (val) => setState(() => _searchQuery = val),
               decoration: InputDecoration(
-                hintText: 'Cari nama toko, barang di struk, atau catatan...',
+                hintText: l10n.searchHint,
                 prefixIcon: const Icon(Icons.search, size: 20),
                 suffixIcon: _searchQuery.isNotEmpty
                     ? IconButton(
@@ -717,9 +669,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 Padding(
                   padding: const EdgeInsets.only(right: 6),
                   child: FilterChip(
-                    label: const Text(
-                      'Semua Kategori',
-                      style: TextStyle(fontSize: 12),
+                    label: Text(
+                      l10n.allCategories,
+                      style: const TextStyle(fontSize: 12),
                     ),
                     selected: _selectedCategoryFilter == null,
                     onSelected: (_) {
@@ -727,12 +679,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     },
                   ),
                 ),
-                ...categories.map((cat) {
+                ...CategoryHelper.all.map((cat) {
                   final isSelected = _selectedCategoryFilter == cat;
                   return Padding(
                     padding: const EdgeInsets.only(right: 6),
                     child: FilterChip(
-                      label: Text(cat, style: const TextStyle(fontSize: 12)),
+                      label: Text(
+                        CategoryHelper.localizedName(l10n, cat),
+                        style: const TextStyle(fontSize: 12),
+                      ),
                       selected: isSelected,
                       onSelected: (selected) {
                         setState(
@@ -750,141 +705,31 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
-  String _escapeCsv(String value) {
-    final cleaned = value.replaceAll('"', '""');
-    if (cleaned.contains(',') ||
-        cleaned.contains('\n') ||
-        cleaned.contains('"')) {
-      return '"$cleaned"';
-    }
-    return cleaned;
-  }
-
-  Future<void> _exportToCsv(List<Expense> expenses) async {
-    if (expenses.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Tidak ada transaksi untuk diekspor pada periode ini.'),
-        ),
-      );
-      return;
-    }
-
-    final buffer = StringBuffer();
-    buffer.writeln(
-      'Tanggal,Nama Toko/Keperluan,Kategori,Nominal (Rp),Rincian Barang,Catatan,Sumber',
-    );
-
-    final dateFmt = DateFormat('yyyy-MM-dd');
-    for (final item in expenses) {
-      final parsedItems = ExpenseRepository.parseItemsJson(item.itemsJson);
-      final itemsSummary = parsedItems
-          .map((e) => '${e.quantity}x ${e.name} (@${e.price})')
-          .join('; ');
-
-      buffer.writeln(
-        [
-          dateFmt.format(item.transactionDate),
-          _escapeCsv(item.merchantName),
-          _escapeCsv(item.category),
-          item.amount.toString(),
-          _escapeCsv(itemsSummary),
-          _escapeCsv(item.notes ?? ''),
-          item.isFromAi ? 'Scan AI' : 'Manual',
-        ].join(','),
-      );
-    }
-
-    final csvContent = buffer.toString();
-    final appDir = await getApplicationDocumentsDirectory();
-    final fileName =
-        'laporan_pengeluaran_${DateFormat('yyyyMMdd_HHmm').format(DateTime.now())}.csv';
-    final file = File(p.join(appDir.path, fileName));
-    await file.writeAsString(csvContent, flush: true);
-
-    if (!mounted) return;
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.table_view_outlined, color: Colors.teal),
-            SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                'Laporan CSV Siap',
-                style: TextStyle(fontSize: 18),
-              ),
-            ),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Berhasil mengekspor ${expenses.length} transaksi ke format CSV (Excel/Spreadsheet).',
-              style: const TextStyle(fontSize: 13),
-            ),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: Colors.grey.shade100,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: SelectableText(
-                file.path,
-                style: const TextStyle(fontSize: 11, fontFamily: 'monospace'),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Tutup'),
-          ),
-          FilledButton.icon(
-            onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: csvContent));
-              if (ctx.mounted) Navigator.pop(ctx);
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'Data CSV berhasil disalin ke Clipboard! Bisa langsung di-paste ke Excel/Sheets.',
-                    ),
-                  ),
-                );
-              }
-            },
-            icon: const Icon(Icons.copy, size: 18),
-            label: const Text('Salin Isi CSV'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  String _getPeriodTitle() {
+  String _getPeriodTitle(AppLocalizations l10n, String localeCode) {
     switch (_selectedPeriod) {
       case ExpensePeriodFilter.thisMonth:
-        return 'Pengeluaran Bulan Ini (${DateFormat('MMM yyyy').format(DateTime.now())})';
+        return l10n.periodTitleThisMonth(
+          DateFormat('MMM yyyy', localeCode).format(DateTime.now()),
+        );
       case ExpensePeriodFilter.lastMonth:
         final now = DateTime.now();
         final lastMonth = DateTime(now.year, now.month - 1, 1);
-        return 'Pengeluaran Bulan Lalu (${DateFormat('MMM yyyy').format(lastMonth)})';
+        return l10n.periodTitleLastMonth(
+          DateFormat('MMM yyyy', localeCode).format(lastMonth),
+        );
       case ExpensePeriodFilter.last7Days:
-        return 'Pengeluaran 7 Hari Terakhir';
+        return l10n.periodTitleLast7Days;
       case ExpensePeriodFilter.today:
-        return 'Pengeluaran Hari Ini';
+        return l10n.periodTitleToday;
       case ExpensePeriodFilter.all:
-        return 'Total Seluruh Pengeluaran';
+        return l10n.periodTitleAll;
       case ExpensePeriodFilter.custom:
-        if (_customDateRange == null) return 'Total Pengeluaran';
-        final fmt = DateFormat('dd MMM');
-        return 'Pengeluaran ${fmt.format(_customDateRange!.start)} - ${fmt.format(_customDateRange!.end)}';
+        if (_customDateRange == null) return l10n.periodTitleAll;
+        final fmt = DateFormat('dd MMM', localeCode);
+        return l10n.periodTitleCustom(
+          fmt.format(_customDateRange!.start),
+          fmt.format(_customDateRange!.end),
+        );
     }
   }
 
@@ -909,9 +754,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     }
   }
 
-  Widget _buildPeriodDropdownPill() {
+  Widget _buildPeriodDropdownPill(AppLocalizations l10n, String localeCode) {
     return PopupMenuButton<ExpensePeriodFilter>(
-      tooltip: 'Pilih Periode Waktu',
+      tooltip: l10n.periodSelectTooltip,
       onSelected: (period) {
         if (period == ExpensePeriodFilter.custom) {
           _pickCustomDateRange();
@@ -919,35 +764,39 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           setState(() => _selectedPeriod = period);
         }
       },
-      itemBuilder: (ctx) => const [
+      itemBuilder: (ctx) => [
         PopupMenuItem(
           value: ExpensePeriodFilter.thisMonth,
-          child: Text('Bulan Ini'),
+          child: Text(l10n.periodThisMonth),
         ),
         PopupMenuItem(
           value: ExpensePeriodFilter.lastMonth,
-          child: Text('Bulan Lalu'),
+          child: Text(l10n.periodLastMonth),
         ),
         PopupMenuItem(
           value: ExpensePeriodFilter.last7Days,
-          child: Text('7 Hari Terakhir'),
+          child: Text(l10n.periodLast7Days),
         ),
         PopupMenuItem(
           value: ExpensePeriodFilter.today,
-          child: Text('Hari Ini'),
+          child: Text(l10n.periodToday),
         ),
         PopupMenuItem(
           value: ExpensePeriodFilter.all,
-          child: Text('Semua Waktu'),
+          child: Text(l10n.periodAll),
         ),
-        PopupMenuDivider(),
+        const PopupMenuDivider(),
         PopupMenuItem(
           value: ExpensePeriodFilter.custom,
           child: Row(
             children: [
-              Icon(Icons.date_range, size: 18, color: Colors.teal),
-              SizedBox(width: 8),
-              Text('Pilih Rentang Tanggal...'),
+              Icon(
+                Icons.date_range,
+                size: 18,
+                color: Theme.of(ctx).colorScheme.primary,
+              ),
+              const SizedBox(width: 8),
+              Text(l10n.periodPickRange),
             ],
           ),
         ),
@@ -969,7 +818,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             const SizedBox(width: 6),
             Flexible(
               child: Text(
-                _getPeriodTitle(),
+                _getPeriodTitle(l10n, localeCode),
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 12,
@@ -991,12 +840,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   }
 
   void _showAddExpenseOptionsSheet() {
+    final l10n = AppLocalizations.of(context)!;
     showModalBottomSheet(
       context: context,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) {
+        final colorScheme = Theme.of(ctx).colorScheme;
         return SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
@@ -1010,16 +861,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     height: 4,
                     margin: const EdgeInsets.only(bottom: 16),
                     decoration: BoxDecoration(
-                      color: Colors.grey.shade300,
+                      color: colorScheme.outlineVariant,
                       borderRadius: BorderRadius.circular(4),
                     ),
                   ),
                 ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 8),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
                   child: Text(
-                    'Catat Pengeluaran Baru',
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                    l10n.addExpenseSheetTitle,
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -1028,19 +882,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   leading: CircleAvatar(
-                    backgroundColor: Colors.teal.shade100,
+                    backgroundColor: colorScheme.primaryContainer,
                     child: Icon(
                       Icons.document_scanner,
-                      color: Colors.teal.shade800,
+                      color: colorScheme.onPrimaryContainer,
                     ),
                   ),
-                  title: const Text(
-                    'Scan Foto Struk / Nota (AI)',
-                    style: TextStyle(fontWeight: FontWeight.w600),
+                  title: Text(
+                    l10n.scanReceiptTitle,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
-                  subtitle: const Text(
-                    'Otomatis baca item & harga dari kamera atau galeri',
-                    style: TextStyle(fontSize: 12),
+                  subtitle: Text(
+                    l10n.scanReceiptSubtitle,
+                    style: const TextStyle(fontSize: 12),
                   ),
                   onTap: () {
                     Navigator.pop(ctx);
@@ -1052,19 +906,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   leading: CircleAvatar(
-                    backgroundColor: Colors.teal.shade50,
+                    backgroundColor: colorScheme.secondaryContainer,
                     child: Icon(
                       Icons.auto_fix_high_outlined,
-                      color: Colors.teal.shade700,
+                      color: colorScheme.onSecondaryContainer,
                     ),
                   ),
-                  title: const Text(
-                    'Ketik Kalimat Cepat (AI)',
-                    style: TextStyle(fontWeight: FontWeight.w600),
+                  title: Text(
+                    l10n.quickTextAiTitle,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
-                  subtitle: const Text(
-                    'Contoh: "Makan nasi padang 28rb dan es teh 5rb"',
-                    style: TextStyle(fontSize: 12),
+                  subtitle: Text(
+                    l10n.quickTextAiSubtitle,
+                    style: const TextStyle(fontSize: 12),
                   ),
                   onTap: () {
                     Navigator.pop(ctx);
@@ -1076,19 +930,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   leading: CircleAvatar(
-                    backgroundColor: Colors.grey.shade200,
+                    backgroundColor: colorScheme.surfaceContainerHighest,
                     child: Icon(
                       Icons.edit_note,
-                      color: Colors.grey.shade800,
+                      color: colorScheme.onSurfaceVariant,
                     ),
                   ),
-                  title: const Text(
-                    'Input Form Manual',
-                    style: TextStyle(fontWeight: FontWeight.w600),
+                  title: Text(
+                    l10n.manualFormTitle,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
-                  subtitle: const Text(
-                    'Isi nama toko, kategori, dan nominal secara manual',
-                    style: TextStyle(fontSize: 12),
+                  subtitle: Text(
+                    l10n.manualFormSubtitle,
+                    style: const TextStyle(fontSize: 12),
                   ),
                   onTap: () {
                     Navigator.pop(ctx);
@@ -1107,7 +961,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     List<Expense> expenses,
     int totalSpent,
     NumberFormat currencyFormat,
+    AppLocalizations l10n,
   ) {
+    final colorScheme = Theme.of(context).colorScheme;
     final Map<String, int> categoryTotals = {};
     for (final item in expenses) {
       categoryTotals[item.category] =
@@ -1125,9 +981,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Distribusi Pengeluaran per Kategori',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+            Text(
+              l10n.chartTitle,
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
             ),
             const SizedBox(height: 16),
             Row(
@@ -1143,8 +999,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         final pct = totalSpent > 0
                             ? (entry.value / totalSpent) * 100
                             : 0.0;
-                        final color =
-                            _categoryColors[entry.key] ?? Colors.blueGrey;
+                        final color = CategoryHelper.colorFor(entry.key);
                         return PieChartSectionData(
                           color: color,
                           value: entry.value.toDouble(),
@@ -1168,8 +1023,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       final pct = totalSpent > 0
                           ? (entry.value / totalSpent) * 100
                           : 0.0;
-                      final color =
-                          _categoryColors[entry.key] ?? Colors.blueGrey;
+                      final color = CategoryHelper.colorFor(entry.key);
                       return Padding(
                         padding: const EdgeInsets.symmetric(vertical: 4),
                         child: Row(
@@ -1188,7 +1042,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    entry.key,
+                                    CategoryHelper.localizedName(
+                                      l10n,
+                                      entry.key,
+                                    ),
                                     style: const TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w500,
@@ -1199,7 +1056,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                     currencyFormat.format(entry.value),
                                     style: TextStyle(
                                       fontSize: 11,
-                                      color: Colors.grey.shade600,
+                                      color: colorScheme.onSurfaceVariant,
                                     ),
                                   ),
                                 ],
@@ -1226,35 +1083,50 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
+  String _getUserInitials(String? name, String? email) {
+    final source = (name != null && name.trim().isNotEmpty)
+        ? name.trim()
+        : (email ?? 'U');
+    final parts = source.split(RegExp(r'\s+'));
+    if (parts.length >= 2) {
+      return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
+    }
+    return source[0].toUpperCase();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final localeCode = Localizations.localeOf(context).languageCode;
     final user = ref.watch(authRepositoryProvider).currentUser;
     final expensesAsync = ref.watch(userExpensesStreamProvider);
+    final monthlyBudget = ref.watch(monthlyBudgetProvider);
+    final colorScheme = Theme.of(context).colorScheme;
     final currencyFormat = NumberFormat.currency(
       locale: 'id_ID',
       symbol: 'Rp ',
       decimalDigits: 0,
     );
 
-    final allExpensesList = expensesAsync.value ?? [];
-    final filteredForMenu = _filterExpensesByPeriod(allExpensesList);
-
     return Scaffold(
       appBar: AppBar(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Expense AI Tracker', style: TextStyle(fontSize: 18)),
+            Text(l10n.appTitle, style: const TextStyle(fontSize: 18)),
             if (user?.displayName != null)
               Text(
-                'Halo, ${user!.displayName}',
-                style: const TextStyle(fontSize: 12, color: Colors.grey),
+                l10n.greetingUser(user!.displayName!),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: colorScheme.onSurfaceVariant,
+                ),
               ),
           ],
         ),
         actions: [
           IconButton(
-            tooltip: 'Cari & Filter Kategori',
+            tooltip: l10n.searchTooltip,
             icon: Icon(
               _isSearchOpen ||
                       _searchQuery.isNotEmpty ||
@@ -1263,7 +1135,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   : Icons.search,
               color:
                   _searchQuery.isNotEmpty || _selectedCategoryFilter != null
-                  ? Colors.teal
+                  ? colorScheme.primary
                   : null,
             ),
             onPressed: () {
@@ -1277,73 +1149,31 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               });
             },
           ),
-          PopupMenuButton<String>(
-            tooltip: 'Menu Lainnya',
-            onSelected: (action) async {
-              switch (action) {
-                case 'budget':
-                  await _showBudgetDialog(currencyFormat);
-                  break;
-                case 'export':
-                  await _exportToCsv(filteredForMenu);
-                  break;
-                case 'sync':
-                  await _syncCloudData(showFeedback: true);
-                  break;
-                case 'logout':
-                  await ref.read(authRepositoryProvider).signOut();
-                  break;
-              }
-            },
-            itemBuilder: (ctx) => [
-              const PopupMenuItem(
-                value: 'budget',
-                child: Row(
-                  children: [
-                    Icon(Icons.account_balance_wallet_outlined, size: 20),
-                    SizedBox(width: 12),
-                    Text('Atur Budget Bulanan'),
-                  ],
-                ),
-              ),
-              const PopupMenuItem(
-                value: 'export',
-                child: Row(
-                  children: [
-                    Icon(Icons.download_outlined, size: 20),
-                    SizedBox(width: 12),
-                    Text('Ekspor Laporan (CSV)'),
-                  ],
-                ),
-              ),
-              PopupMenuItem(
-                value: 'sync',
-                enabled: !_isSyncing,
-                child: Row(
-                  children: [
-                    const Icon(Icons.sync, size: 20),
-                    const SizedBox(width: 12),
-                    Text(
-                      _isSyncing ? 'Menyinkronkan...' : 'Sinkronkan Cloud',
+          Padding(
+            padding: const EdgeInsets.only(right: 12, left: 4),
+            child: Tooltip(
+              message: l10n.profileTooltip,
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () => context.push('/profile'),
+                child: CircleAvatar(
+                  radius: 17,
+                  backgroundColor: colorScheme.primaryContainer,
+                  foregroundImage:
+                      user?.photoURL != null && user!.photoURL!.isNotEmpty
+                      ? NetworkImage(user.photoURL!)
+                      : null,
+                  child: Text(
+                    _getUserInitials(user?.displayName, user?.email),
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: colorScheme.onPrimaryContainer,
                     ),
-                  ],
+                  ),
                 ),
               ),
-              const PopupMenuDivider(),
-              const PopupMenuItem(
-                value: 'logout',
-                child: Row(
-                  children: [
-                    Icon(Icons.logout, size: 20, color: Colors.redAccent),
-                    SizedBox(width: 12),
-                    Text(
-                      'Logout',
-                      style: TextStyle(color: Colors.redAccent),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+            ),
           ),
         ],
       ),
@@ -1353,7 +1183,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (err, _) => Center(child: Text('Error: $err')),
             data: (allExpenses) {
-              final expenses = _filterExpensesByPeriod(allExpenses);
+              final expenses = _filterExpensesByPeriod(allExpenses, l10n);
               final totalSpent = expenses.fold<int>(
                 0,
                 (sum, item) => sum + item.amount,
@@ -1366,8 +1196,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         item.transactionDate.month == now.month,
                   )
                   .fold<int>(0, (sum, item) => sum + item.amount);
-              final budgetRatio = _monthlyBudget > 0
-                  ? (thisMonthSpent / _monthlyBudget)
+              final budgetRatio = monthlyBudget > 0
+                  ? (thisMonthSpent / monthlyBudget)
                   : 0.0;
               final unsyncedCount = allExpenses
                   .where((item) => !item.isSynced)
@@ -1375,7 +1205,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
               return Column(
                 children: [
-                  _buildSearchAndCategoryBar(),
+                  _buildSearchAndCategoryBar(l10n),
                   // Kartu Ringkasan Total Pengeluaran
                   Container(
                     width: double.infinity,
@@ -1393,13 +1223,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Flexible(child: _buildPeriodDropdownPill()),
+                            Flexible(
+                              child: _buildPeriodDropdownPill(l10n, localeCode),
+                            ),
                             if (expenses.isNotEmpty) ...[
                               const SizedBox(width: 8),
                               Tooltip(
                                 message: _showChart
-                                    ? 'Tutup Grafik Kategori'
-                                    : 'Grafik Kategori',
+                                    ? l10n.chartToggleClose
+                                    : l10n.chartToggleOpen,
                                 child: InkWell(
                                   borderRadius: BorderRadius.circular(10),
                                   onTap: () =>
@@ -1441,7 +1273,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              '${expenses.length} Transaksi',
+                              l10n.transactionCount(expenses.length),
                               style: const TextStyle(
                                 color: Colors.white70,
                                 fontSize: 12,
@@ -1459,8 +1291,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                 const SizedBox(width: 4),
                                 Text(
                                   unsyncedCount == 0
-                                      ? 'Semua tersinkron'
-                                      : '$unsyncedCount menunggu sync',
+                                      ? l10n.allSynced
+                                      : l10n.pendingSyncCount(unsyncedCount),
                                   style: const TextStyle(
                                     color: Colors.white70,
                                     fontSize: 12,
@@ -1470,10 +1302,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                             ),
                           ],
                         ),
-                        if (_monthlyBudget > 0) ...[
+                        if (monthlyBudget > 0) ...[
                           const SizedBox(height: 14),
                           InkWell(
-                            onTap: () => _showBudgetDialog(currencyFormat),
+                            onTap: () => showMonthlyBudgetDialog(context, ref),
                             child: Column(
                               children: [
                                 ClipRRect(
@@ -1497,7 +1329,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                       MainAxisAlignment.spaceBetween,
                                   children: [
                                     Text(
-                                      'Budget Bulan Ini: ${(budgetRatio * 100).toStringAsFixed(0)}%',
+                                      l10n.budgetThisMonth(
+                                        (budgetRatio * 100).toStringAsFixed(0),
+                                      ),
                                       style: const TextStyle(
                                         color: Colors.white,
                                         fontSize: 11,
@@ -1505,9 +1339,17 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                       ),
                                     ),
                                     Text(
-                                      thisMonthSpent <= _monthlyBudget
-                                          ? 'Sisa ${currencyFormat.format(_monthlyBudget - thisMonthSpent)}'
-                                          : 'Over ${currencyFormat.format(thisMonthSpent - _monthlyBudget)}!',
+                                      thisMonthSpent <= monthlyBudget
+                                          ? l10n.budgetRemaining(
+                                              currencyFormat.format(
+                                                monthlyBudget - thisMonthSpent,
+                                              ),
+                                            )
+                                          : l10n.budgetOver(
+                                              currencyFormat.format(
+                                                thisMonthSpent - monthlyBudget,
+                                              ),
+                                            ),
                                       style: TextStyle(
                                         color: budgetRatio >= 1.0
                                             ? Colors.red.shade100
@@ -1532,6 +1374,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       expenses,
                       totalSpent,
                       currencyFormat,
+                      l10n,
                     ),
                   // Daftar Transaksi (dengan Pull-to-Refresh untuk sync)
                   Expanded(
@@ -1545,10 +1388,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                 Center(
                                   child: Text(
                                     allExpenses.isEmpty
-                                        ? 'Belum ada transaksi.\nTekan Scan Struk AI atau Catat Manual di bawah!'
-                                        : 'Tidak ada transaksi pada periode ini.',
+                                        ? l10n.emptyTransactions
+                                        : l10n.emptyPeriodTransactions,
                                     textAlign: TextAlign.center,
-                                    style: const TextStyle(color: Colors.grey),
+                                    style: TextStyle(
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -1587,13 +1432,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                     ),
                                     leading: CircleAvatar(
                                       backgroundColor: item.isFromAi
-                                          ? Colors.teal.shade100
-                                          : Colors.grey.shade200,
+                                          ? colorScheme.primaryContainer
+                                          : colorScheme.surfaceContainerHighest,
                                       child: Icon(
                                         item.isFromAi
                                             ? Icons.auto_awesome
                                             : Icons.receipt_long,
-                                        color: Colors.teal.shade800,
+                                        color: item.isFromAi
+                                            ? colorScheme.onPrimaryContainer
+                                            : colorScheme.onSurfaceVariant,
                                         size: 20,
                                       ),
                                     ),
@@ -1607,15 +1454,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                       children: [
                                         Expanded(
                                           child: Text(
-                                            '${item.category} • ${DateFormat('dd MMM yyyy').format(item.transactionDate)}',
+                                            '${CategoryHelper.localizedName(l10n, item.category)} • ${DateFormat('dd MMM yyyy', localeCode).format(item.transactionDate)}',
                                             overflow: TextOverflow.ellipsis,
                                           ),
                                         ),
                                         const SizedBox(width: 6),
                                         Tooltip(
                                           message: item.isSynced
-                                              ? 'Tersinkron ke Cloud'
-                                              : 'Belum tersinkron (Offline)',
+                                              ? l10n.syncedTooltip
+                                              : l10n.offlineTooltip,
                                           child: Icon(
                                             item.isSynced
                                                 ? Icons.cloud_done_outlined
@@ -1645,28 +1492,31 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               );
             },
           ),
-          // Overlay Loading saat AI sedang menganalisis gambar struk
+          // Overlay Loading saat AI sedang memproses
           if (_isScanning)
             Container(
               color: Colors.black54,
-              child: const Center(
+              child: Center(
                 child: Card(
-                  margin: EdgeInsets.all(32),
+                  margin: const EdgeInsets.all(32),
                   child: Padding(
-                    padding: EdgeInsets.all(24),
+                    padding: const EdgeInsets.all(24),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        CircularProgressIndicator(),
-                        SizedBox(height: 16),
+                        const CircularProgressIndicator(),
+                        const SizedBox(height: 16),
                         Text(
-                          'Gemini AI sedang membaca struk...',
-                          style: TextStyle(fontWeight: FontWeight.bold),
+                          l10n.aiProcessingTitle,
+                          style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
-                        SizedBox(height: 4),
+                        const SizedBox(height: 4),
                         Text(
-                          'Mengekstrak item, tanggal & total harga',
-                          style: TextStyle(fontSize: 12, color: Colors.grey),
+                          l10n.aiProcessingSubtitle,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
                         ),
                       ],
                     ),
@@ -1679,7 +1529,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _isScanning ? null : _showAddExpenseOptionsSheet,
         icon: const Icon(Icons.add),
-        label: const Text('Catat'),
+        label: Text(l10n.addFabLabel),
       ),
     );
   }

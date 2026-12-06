@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
+import '../../../l10n/app_localizations.dart';
 import '../data/auth_repository.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -21,6 +22,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       await ref.read(authRepositoryProvider).signInWithGoogle();
     } on GoogleSignInException catch (e) {
       if (!mounted) return;
+      final l10n = AppLocalizations.of(context)!;
       final isCanceled =
           e.code == GoogleSignInExceptionCode.canceled ||
           e.code == GoogleSignInExceptionCode.interrupted;
@@ -42,9 +44,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  isCanceled
-                      ? 'Login dengan Google dibatalkan.'
-                      : 'Gagal masuk dengan Google. Periksa koneksi internet Anda.',
+                  isCanceled ? l10n.loginCanceled : l10n.loginNetworkError,
                 ),
               ),
             ],
@@ -53,20 +53,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       );
     } catch (_) {
       if (!mounted) return;
+      final l10n = AppLocalizations.of(context)!;
       ScaffoldMessenger.of(context).clearSnackBars();
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           behavior: SnackBarBehavior.floating,
           backgroundColor: Colors.redAccent,
           content: Row(
             children: [
-              Icon(Icons.error_outline, color: Colors.white, size: 20),
-              SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'Terjadi kendala saat login. Silakan coba beberapa saat lagi.',
-                ),
-              ),
+              const Icon(Icons.error_outline, color: Colors.white, size: 20),
+              const SizedBox(width: 10),
+              Expanded(child: Text(l10n.loginGenericError)),
             ],
           ),
         ),
@@ -78,6 +75,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final colorScheme = Theme.of(context).colorScheme;
+
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -86,24 +86,26 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Icon(
+              Icon(
                 Icons.receipt_long_rounded,
                 size: 88,
-                color: Colors.teal,
+                color: colorScheme.primary,
               ),
               const SizedBox(height: 24),
               Text(
-                'Expense AI Tracker',
+                l10n.appTitle,
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headlineMedium
-                    ?.copyWith(fontWeight: FontWeight.bold),
+                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
               ),
               const SizedBox(height: 8),
               Text(
-                'Catat pengeluaran otomatis dari struk belanja, kwitansi & tulisan tangan dengan AI',
+                l10n.loginTagline,
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: Colors.grey[600]),
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
               ),
               const SizedBox(height: 48),
               FilledButton.icon(
@@ -122,7 +124,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       )
                     : const Icon(Icons.login),
                 label: Text(
-                  _isLoading ? 'Memproses...' : 'Lanjutkan dengan Google',
+                  _isLoading ? l10n.processing : l10n.continueWithGoogle,
                   style: const TextStyle(fontSize: 16),
                 ),
               ),

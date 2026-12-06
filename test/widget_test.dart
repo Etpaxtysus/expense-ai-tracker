@@ -2,10 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:expense_ai_tracker/core/settings/app_settings_provider.dart';
 import 'package:expense_ai_tracker/features/auth/data/auth_repository.dart';
 import 'package:expense_ai_tracker/features/expense/data/expense_repository.dart';
 import 'package:expense_ai_tracker/features/receipt_scanner/data/scanned_receipt_model.dart';
 import 'package:expense_ai_tracker/main.dart';
+
+class _TestEnglishSettingsNotifier extends AppSettingsNotifier {
+  @override
+  AppSettings build() => const AppSettings(languageCode: 'en');
+}
 
 void main() {
   group('ScannedReceipt & Items JSON Tests', () {
@@ -49,7 +55,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          authStateProvider.overrideWith((ref) => Stream.value(null)),
+          authStateProvider.overrideWithValue(const AsyncData(null)),
         ],
         child: const ExpenseTrackerApp(),
       ),
@@ -59,5 +65,23 @@ void main() {
     expect(find.text('Expense AI Tracker'), findsOneWidget);
     expect(find.text('Lanjutkan dengan Google'), findsOneWidget);
     expect(find.byIcon(Icons.receipt_long_rounded), findsOneWidget);
+  });
+
+  testWidgets('Renders English UI when language is set to en', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authStateProvider.overrideWithValue(const AsyncData(null)),
+          appSettingsProvider.overrideWith(_TestEnglishSettingsNotifier.new),
+        ],
+        child: const ExpenseTrackerApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Expense AI Tracker'), findsOneWidget);
+    expect(find.text('Continue with Google'), findsOneWidget);
   });
 }
