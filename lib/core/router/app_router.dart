@@ -6,6 +6,7 @@ import '../../features/auth/data/auth_repository.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/dashboard/presentation/dashboard_screen.dart';
 import '../../features/expense/presentation/expense_form_screen.dart';
+import '../../features/profile/presentation/profile_screen.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
   final authRefreshNotifier = ValueNotifier<int>(0);
@@ -38,6 +39,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           final args = state.extra as ExpenseFormArgs?;
           return ExpenseFormScreen(args: args);
         },
+      ),
+      GoRoute(
+        path: '/profile',
+        builder: (context, state) => const ProfileScreen(),
       ),
     ],
   );
