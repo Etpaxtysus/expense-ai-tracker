@@ -1,0 +1,291 @@
+{
+  "@@locale": "en",
+  "appTitle": "Expense AI Tracker",
+  "greetingUser": "Hi, {name}",
+  "@greetingUser": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "defaultUserName": "User",
+  "loginTagline": "Track your expenses effortlessly from receipts, invoices & notes with AI",
+  "continueWithGoogle": "Continue with Google",
+  "processing": "Processing...",
+  "loginCanceled": "Google sign-in was canceled.",
+  "loginNetworkError": "Failed to sign in with Google. Please check your internet connection.",
+  "loginGenericError": "Something went wrong while signing in. Please try again shortly.",
+
+  "categoryFood": "Food & Drinks",
+  "categoryGroceries": "Groceries",
+  "categoryTransport": "Transportation",
+  "categoryBills": "Bills & Utilities",
+  "categoryHealth": "Health",
+  "categoryEntertainment": "Entertainment",
+  "categoryOther": "Others",
+
+  "periodThisMonth": "This Month",
+  "periodLastMonth": "Last Month",
+  "periodLast7Days": "Last 7 Days",
+  "periodToday": "Today",
+  "periodAll": "All Time",
+  "periodPickRange": "Select Date Range...",
+  "periodTitleThisMonth": "This Month ({month})",
+  "@periodTitleThisMonth": {
+    "placeholders": {
+      "month": {
+        "type": "String"
+      }
+    }
+  },
+  "periodTitleLastMonth": "Last Month ({month})",
+  "@periodTitleLastMonth": {
+    "placeholders": {
+      "month": {
+        "type": "String"
+      }
+    }
+  },
+  "periodTitleLast7Days": "Last 7 Days",
+  "periodTitleToday": "Today's Spending",
+  "periodTitleAll": "All Spending",
+  "periodTitleCustom": "{start} - {end}",
+  "@periodTitleCustom": {
+    "placeholders": {
+      "start": {
+        "type": "String"
+      },
+      "end": {
+        "type": "String"
+      }
+    }
+  },
+  "periodSelectTooltip": "Select Period",
+
+  "searchTooltip": "Search & Filter Category",
+  "searchHint": "Search place, receipt item, or note...",
+  "allCategories": "All Categories",
+  "profileTooltip": "Profile & Settings",
+  "chartToggleOpen": "Category Chart",
+  "chartToggleClose": "Hide Chart",
+  "chartTitle": "Spending by Category",
+
+  "transactionCount": "{count} Transactions",
+  "@transactionCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "allSynced": "All synced",
+  "pendingSyncCount": "{count} pending sync",
+  "@pendingSyncCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "syncedLabel": "Synced",
+  "offlineLabel": "Offline",
+  "syncedTooltip": "Synced to Cloud",
+  "offlineTooltip": "Not synced yet (Offline)",
+  "syncCompleted": "Cloud sync completed",
+
+  "budgetThisMonth": "Monthly Budget: {percent}%",
+  "@budgetThisMonth": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "budgetRemaining": "{amount} left",
+  "@budgetRemaining": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "budgetOver": "Over by {amount}!",
+  "@budgetOver": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+
+  "emptyTransactions": "No expenses yet.\nTap + Add below to start tracking!",
+  "emptyPeriodTransactions": "No expenses found for this filter.",
+  "addFabLabel": "Add",
+
+  "addExpenseSheetTitle": "New Expense",
+  "scanReceiptTitle": "Scan Receipt / Note (AI)",
+  "scanReceiptSubtitle": "Auto-read items & prices from camera or gallery",
+  "quickTextAiTitle": "Quick Type (AI)",
+  "quickTextAiSubtitle": "e.g. \"Lunch fried rice 28k and iced tea 5k\"",
+  "manualFormTitle": "Manual Entry",
+  "manualFormSubtitle": "Enter place, category, and amount yourself",
+
+  "quickTextDialogTitle": "Quick Type with AI",
+  "quickTextDialogDesc": "Type your expense naturally and AI will automatically split the items and pick the category.",
+  "quickTextDialogHint": "e.g. Lunch nasi padang 28k and iced tea 5k at RM Sederhana",
+  "processWithAi": "Process",
+  "cancel": "Cancel",
+  "save": "Save",
+  "close": "Close",
+  "reset": "Reset",
+  "delete": "Delete",
+
+  "aiProcessingTitle": "AI is reading your expense...",
+  "aiProcessingSubtitle": "Extracting items, date & total amount",
+  "scanFailed": "Failed to scan receipt: {error}",
+  "@scanFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "quickTextFailed": "Failed to process text: {error}",
+  "@quickTextFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "receiptPhotoLabel": "Receipt Photo",
+  "notesLabel": "Notes",
+  "itemsDetailLabel": "Items ({count})",
+  "@itemsDetailLabel": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "editExpense": "Edit Expense",
+  "deleteConfirmTitle": "Delete Expense?",
+  "deleteConfirmBody": "Delete \"{merchant}\" ({amount})?",
+  "@deleteConfirmBody": {
+    "placeholders": {
+      "merchant": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "expenseDeleted": "\"{merchant}\" deleted",
+  "@expenseDeleted": {
+    "placeholders": {
+      "merchant": {
+        "type": "String"
+      }
+    }
+  },
+  "undoDelete": "Undo",
+
+  "formTitleEdit": "Edit Expense",
+  "formTitleReviewAi": "Review AI Result",
+  "formTitleNew": "Add Expense",
+  "aiExtractedBanner": "Auto-filled by AI. Review and adjust any details below if needed.",
+  "zoomReceipt": "Zoom Receipt",
+  "merchantFieldLabel": "Place / Expense Name",
+  "fieldRequired": "Required",
+  "amountFieldLabel": "Total Amount (Rp)",
+  "amountRequired": "Amount is required",
+  "amountInvalid": "Enter a valid amount",
+  "categoryFieldLabel": "Category",
+  "dateFieldLabel": "Date",
+  "notesFieldLabel": "Notes (optional)",
+  "itemsSectionTitle": "Item Details",
+  "addItem": "Add",
+  "emptyItemsHint": "No item details yet. Tap \"+ Add\" to list individual items.",
+  "addItemDialogTitle": "Add Item",
+  "editItemDialogTitle": "Edit Item",
+  "itemNameLabel": "Item Name",
+  "itemQtyLabel": "Qty",
+  "itemPriceLabel": "Unit Price (Rp)",
+  "deleteItemTooltip": "Remove item",
+  "saving": "Saving...",
+  "saveChanges": "Save Changes",
+  "saveExpense": "Save Expense",
+  "saveFailed": "Failed to save: {error}",
+  "@saveFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "profileTitle": "Profile & Settings",
+  "totalRecordsLabel": "Total Records",
+  "recordCount": "{count} records",
+  "@recordCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "thisMonthShort": "This Month",
+  "appearanceSection": "Appearance & Language",
+  "appThemeLabel": "App Theme",
+  "themeSystem": "System",
+  "themeLight": "Light",
+  "themeDark": "Dark",
+  "languageLabel": "Language",
+  "financeDataSection": "Finance & Data",
+  "monthlyBudgetTitle": "Monthly Budget",
+  "notSet": "Not set",
+  "budgetDialogTitle": "Monthly Budget",
+  "budgetDialogDesc": "Set a monthly spending limit to track your budget progress.",
+  "budgetDialogFieldLabel": "Monthly Limit (Rp)",
+  "budgetDialogFieldHint": "e.g. 3000000",
+  "exportCsvTitle": "Export Report (CSV)",
+  "exportCsvSubtitle": "Save or copy data for Excel/Sheets",
+  "exportThisMonth": "This Month's Transactions",
+  "exportAllTransactions": "All Transactions",
+  "exportEmpty": "No transactions to export ({scope}).",
+  "@exportEmpty": {
+    "placeholders": {
+      "scope": {
+        "type": "String"
+      }
+    }
+  },
+  "exportReadyTitle": "CSV Report Ready",
+  "exportReadyBody": "Exported {count} transactions ({scope}) to CSV.",
+  "@exportReadyBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "scope": {
+        "type": "String"
+      }
+    }
+  },
+  "copyCsvButton": "Copy CSV",
+  "csvCopied": "CSV copied to clipboard! Ready to paste into Excel/Sheets.",
+  "syncCloudTitle": "Cloud Sync",
+  "syncingData": "Syncing data...",
+  "allTransactionsSynced": "All transactions synced",
+  "accountSection": "Account",
+  "logoutTitle": "Log Out",
+  "logoutSubtitle": "Sign out of your Google account",
+  "logoutConfirmTitle": "Log Out?",
+  "logoutConfirmBody": "Your synced data stays safely stored in the cloud and will load again when you sign back in.",
+  "csvHeaderRow": "Date,Place/Expense,Category,Amount (Rp),Items,Notes,Source",
+  "csvSourceAi": "AI",
+  "csvSourceManual": "Manual"
+}
