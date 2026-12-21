@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_mlkit_document_scanner/google_mlkit_document_scanner.dart';
 
@@ -26,8 +27,21 @@ class DocumentScannerService {
         return File(images.first);
       }
       return null;
+    } on PlatformException catch (e) {
+      // ML Kit Document Scanner melempar PlatformException("DocumentScanner", "Operation cancelled")
+      // ketika pengguna menekan tombol Back / Batal pada kamera atau galeri.
+      final msg = '${e.code} ${e.message ?? ''}'.toLowerCase();
+      if (msg.contains('cancel') || msg.contains('abort')) {
+        return null;
+      }
+      rethrow;
+    } on TypeError {
+      // Tangani jika plugin mengembalikan hasil null saat pengguna membatalkan
+      return null;
     } finally {
-      scanner.close();
+      try {
+        await scanner.close();
+      } catch (_) {}
     }
   }
 }

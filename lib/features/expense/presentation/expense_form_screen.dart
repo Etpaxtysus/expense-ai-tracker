@@ -270,8 +270,24 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
     } catch (e) {
       if (mounted) {
         final l10n = AppLocalizations.of(context)!;
+        final colorScheme = Theme.of(context).colorScheme;
+        ScaffoldMessenger.of(context).clearSnackBars();
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.saveFailed(e.toString()))),
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            backgroundColor: colorScheme.errorContainer,
+            content: Text(
+              l10n.saveFailed(
+                Localizations.localeOf(context).languageCode == 'en'
+                    ? 'Please try again.'
+                    : 'Silakan coba lagi.',
+              ),
+              style: TextStyle(color: colorScheme.onErrorContainer),
+            ),
+          ),
         );
       }
     } finally {

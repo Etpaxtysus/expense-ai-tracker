@@ -22,48 +22,68 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       await ref.read(authRepositoryProvider).signInWithGoogle();
     } on GoogleSignInException catch (e) {
       if (!mounted) return;
-      final l10n = AppLocalizations.of(context)!;
       final isCanceled =
           e.code == GoogleSignInExceptionCode.canceled ||
           e.code == GoogleSignInExceptionCode.interrupted;
+      if (isCanceled) return;
 
+      final l10n = AppLocalizations.of(context)!;
+      final colorScheme = Theme.of(context).colorScheme;
       ScaffoldMessenger.of(context).clearSnackBars();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           behavior: SnackBarBehavior.floating,
-          backgroundColor: isCanceled
-              ? Colors.blueGrey.shade700
-              : Colors.redAccent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          backgroundColor: colorScheme.errorContainer,
           content: Row(
             children: [
               Icon(
-                isCanceled ? Icons.info_outline : Icons.error_outline,
-                color: Colors.white,
+                Icons.error_outline,
+                color: colorScheme.onErrorContainer,
                 size: 20,
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  isCanceled ? l10n.loginCanceled : l10n.loginNetworkError,
+                  l10n.loginNetworkError,
+                  style: TextStyle(color: colorScheme.onErrorContainer),
                 ),
               ),
             ],
           ),
         ),
       );
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
+      final msg = e.toString().toLowerCase();
+      if (msg.contains('cancel') || msg.contains('abort')) return;
+
       final l10n = AppLocalizations.of(context)!;
+      final colorScheme = Theme.of(context).colorScheme;
       ScaffoldMessenger.of(context).clearSnackBars();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           behavior: SnackBarBehavior.floating,
-          backgroundColor: Colors.redAccent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          backgroundColor: colorScheme.errorContainer,
           content: Row(
             children: [
-              const Icon(Icons.error_outline, color: Colors.white, size: 20),
+              Icon(
+                Icons.error_outline,
+                color: colorScheme.onErrorContainer,
+                size: 20,
+              ),
               const SizedBox(width: 10),
-              Expanded(child: Text(l10n.loginGenericError)),
+              Expanded(
+                child: Text(
+                  l10n.loginGenericError,
+                  style: TextStyle(color: colorScheme.onErrorContainer),
+                ),
+              ),
             ],
           ),
         ),

@@ -81,6 +81,64 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     }
   }
 
+  bool _isCancellationError(Object error) {
+    final text = error.toString().toLowerCase();
+    return text.contains('cancel') || text.contains('abort');
+  }
+
+  String _friendlyErrorDetail(Object error, String localeCode) {
+    final text = error.toString().toLowerCase();
+    final isEn = localeCode == 'en';
+    if (text.contains('socketexception') ||
+        text.contains('network') ||
+        text.contains('failed host lookup') ||
+        text.contains('connection')) {
+      return isEn
+          ? 'Please check your internet connection.'
+          : 'Periksa koneksi internet kamu.';
+    }
+    if (text.contains('503') || text.contains('deadline')) {
+      return isEn
+          ? 'AI server is busy. Please try again shortly.'
+          : 'Server AI sedang sibuk. Coba lagi sebentar lagi.';
+    }
+    if (text.contains('formatexception') || text.contains('json')) {
+      return isEn
+          ? 'Could not read the receipt clearly. Try a clearer photo.'
+          : 'Struk kurang terbaca. Coba foto ulang yang lebih jelas.';
+    }
+    return isEn ? 'Please try again.' : 'Silakan coba lagi.';
+  }
+
+  void _showFriendlyErrorSnackBar(String message) {
+    if (!mounted) return;
+    final colorScheme = Theme.of(context).colorScheme;
+    ScaffoldMessenger.of(context).clearSnackBars();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        backgroundColor: colorScheme.errorContainer,
+        content: Row(
+          children: [
+            Icon(
+              Icons.error_outline,
+              color: colorScheme.onErrorContainer,
+              size: 20,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                message,
+                style: TextStyle(color: colorScheme.onErrorContainer),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _startAiReceiptScan() async {
     try {
       // 1. Buka Document Scanner ML Kit (Kamera / Galeri)
@@ -107,13 +165,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         ),
       );
     } catch (e) {
+      if (_isCancellationError(e)) return;
       if (mounted) {
         final l10n = AppLocalizations.of(context)!;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(l10n.scanFailed(e.toString())),
-            backgroundColor: Colors.redAccent,
-          ),
+        final localeCode = Localizations.localeOf(context).languageCode;
+        _showFriendlyErrorSnackBar(
+          l10n.scanFailed(_friendlyErrorDetail(e, localeCode)),
         );
       }
     } finally {
@@ -197,13 +254,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         extra: ExpenseFormArgs(scannedReceipt: parsed),
       );
     } catch (e) {
+      if (_isCancellationError(e)) return;
       if (mounted) {
         final l10nNow = AppLocalizations.of(context)!;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(l10nNow.quickTextFailed(e.toString())),
-            backgroundColor: Colors.redAccent,
-          ),
+        final localeCode = Localizations.localeOf(context).languageCode;
+        _showFriendlyErrorSnackBar(
+          l10nNow.quickTextFailed(_friendlyErrorDetail(e, localeCode)),
         );
       }
     } finally {
