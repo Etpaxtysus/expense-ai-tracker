@@ -645,7 +645,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           const SizedBox(height: 28),
           Center(
             child: Text(
-              '${l10n.appTitle} • v1.1.0',
+              '${l10n.appTitle} • v1.1.0-beta.2',
               style: TextStyle(
                 fontSize: 12,
                 color: colorScheme.onSurfaceVariant,
