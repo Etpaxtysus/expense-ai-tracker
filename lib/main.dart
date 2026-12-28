@@ -22,6 +22,13 @@ void main() async {
   runApp(const ProviderScope(child: ExpenseTrackerApp()));
 }
 
+/// Localization delegates eksplisit dari `package:material_ui` agar tidak
+/// tertimpa perbedaan output `flutter gen-l10n` antar versi Flutter SDK.
+const List<LocalizationsDelegate<dynamic>> appLocalizationsDelegates = [
+  AppLocalizations.delegate,
+  ...GlobalMaterialLocalizations.delegates,
+];
+
 class ExpenseTrackerApp extends ConsumerWidget {
   const ExpenseTrackerApp({super.key});
 
@@ -34,7 +41,7 @@ class ExpenseTrackerApp extends ConsumerWidget {
       title: 'Expense AI Tracker',
       debugShowCheckedModeBanner: false,
       locale: settings.locale,
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      localizationsDelegates: appLocalizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       themeMode: settings.themeMode,
       theme: ThemeData(

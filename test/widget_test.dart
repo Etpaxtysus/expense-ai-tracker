@@ -92,7 +92,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           locale: const Locale('id'),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          localizationsDelegates: appLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             appBar: AppBar(
