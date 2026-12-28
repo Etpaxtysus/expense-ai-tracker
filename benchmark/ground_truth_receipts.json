@@ -1,0 +1,23 @@
+{
+  "metadata": {
+    "description": "Personal Indonesian receipt dataset for on-device VLM benchmarking",
+    "validCategories": [
+      "Makanan & Minuman",
+      "Belanja Harian",
+      "Transportasi",
+      "Tagihan & Utilitas",
+      "Kesehatan",
+      "Hiburan",
+      "Lainnya"
+    ],
+    "validReceiptTypes": [
+      "thermal_clean",
+      "thermal_faded",
+      "restaurant_tax",
+      "minimarket_long",
+      "handwritten",
+      "digital_invoice"
+    ]
+  },
+  "samples": []
+}

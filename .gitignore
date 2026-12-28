@@ -67,3 +67,7 @@ firebase.json
 **/*.jks
 service-account*.json
 
+# Local Benchmark Personal Receipts (Keep personal receipt photos private)
+benchmark/receipts/
+
+
