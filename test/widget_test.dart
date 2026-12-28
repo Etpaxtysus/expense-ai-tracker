@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -6,6 +6,7 @@ import 'package:expense_ai_tracker/core/settings/app_settings_provider.dart';
 import 'package:expense_ai_tracker/features/auth/data/auth_repository.dart';
 import 'package:expense_ai_tracker/features/expense/data/expense_repository.dart';
 import 'package:expense_ai_tracker/features/receipt_scanner/data/scanned_receipt_model.dart';
+import 'package:expense_ai_tracker/l10n/app_localizations.dart';
 import 'package:expense_ai_tracker/main.dart';
 
 class _TestEnglishSettingsNotifier extends AppSettingsNotifier {
@@ -84,4 +85,33 @@ void main() {
     expect(find.text('Expense AI Tracker'), findsOneWidget);
     expect(find.text('Continue with Google'), findsOneWidget);
   });
+
+  testWidgets(
+    'Provides MaterialLocalizations for AppBar and PopupMenuButton in id locale',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('id'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            appBar: AppBar(
+              title: const Text('Dashboard'),
+              actions: [
+                PopupMenuButton<String>(
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'a', child: Text('Bulan Ini')),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Dashboard'), findsOneWidget);
+    },
+  );
 }
