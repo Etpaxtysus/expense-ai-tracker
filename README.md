@@ -2,11 +2,7 @@
 
 A personal expense tracking mobile app built with Flutter. Quickly record expenses by scanning receipts, typing natural sentences with AI, or entering transactions manually — offline-first with automatic cloud sync.
 
-## Screenshots
-
-| Login | Dashboard | AI Receipt Review | Expense Detail | Profile & Settings |
-| :---: | :---: | :---: | :---: | :---: |
-| <img src="assets/screenshots/login.jpg" width="160" alt="Login" /> | <img src="assets/screenshots/dashboard.jpg" width="160" alt="Dashboard" /> | <img src="assets/screenshots/ai_receipt_review.jpg" width="160" alt="AI Receipt Review" /> | <img src="assets/screenshots/expense_detail.jpg" width="160" alt="Expense Detail" /> | <img src="assets/screenshots/profile_settings.jpg" width="160" alt="Profile and Settings" /> |
+![Expense AI Tracker Preview](assets/screenshots/preview.png)
 
 ## Features
 
@@ -17,6 +13,12 @@ A personal expense tracking mobile app built with Flutter. Quickly record expens
 - **Analytics & Monthly Budget** — View spending breakdowns by category, filter by period or custom date range, and track monthly budget progress.
 - **Search, Filter & CSV Export** — Search transactions, filter by category, and export reports directly to your device's Downloads folder.
 - **Themes & Languages** — Supports System, Light, and Dark themes, with English and Indonesian localization.
+
+## Screenshots
+
+| Login | Dashboard | AI Receipt Review | Expense Detail | Profile & Settings |
+| :---: | :---: | :---: | :---: | :---: |
+| <img src="assets/screenshots/login.jpg" width="160" alt="Login" /> | <img src="assets/screenshots/dashboard.jpg" width="160" alt="Dashboard" /> | <img src="assets/screenshots/ai_receipt_review.jpg" width="160" alt="AI Receipt Review" /> | <img src="assets/screenshots/expense_detail.jpg" width="160" alt="Expense Detail" /> | <img src="assets/screenshots/profile_settings.jpg" width="160" alt="Profile and Settings" /> |
 
 ## Tech Stack
 
