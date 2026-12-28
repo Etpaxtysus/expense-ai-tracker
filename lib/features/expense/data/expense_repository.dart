@@ -121,6 +121,71 @@ class ExpenseRepository {
     }
   }
 
+  /// Mengompres foto struk menjadi Base64 ringan (~30-80 KB) sebagai fallback
+  /// backup ke Cloud Firestore jika Firebase Storage belum aktif (Spark Plan).
+  Future<String?> _encodeReceiptBase64Fallback(String? localImagePath) async {
+    if (localImagePath == null || localImagePath.isEmpty) return null;
+    final file = File(localImagePath);
+    if (!file.existsSync()) return null;
+
+    try {
+      Uint8List? bytes = await FlutterImageCompress.compressWithFile(
+        file.absolute.path,
+        minWidth: 720,
+        minHeight: 720,
+        quality: 55,
+        format: CompressFormat.jpeg,
+      );
+
+      bytes ??= await file.readAsBytes();
+
+      // Jika masih terlalu besar, kompres lebih agresif agar aman di bawah limit 1 MiB Firestore
+      if (bytes.length > 250 * 1024) {
+        final smaller = await FlutterImageCompress.compressWithList(
+          bytes,
+          minWidth: 540,
+          minHeight: 540,
+          quality: 40,
+          format: CompressFormat.jpeg,
+        );
+        if (smaller.isNotEmpty) {
+          bytes = smaller;
+        }
+      }
+
+      // Batas aman maksimal 500 KB raw (~667 KB Base64) agar dokumen Firestore tidak pernah gagal simpan
+      if (bytes.length > 500 * 1024) return null;
+
+      return base64Encode(bytes);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Memulihkan foto struk dari Base64 Firestore ke penyimpanan lokal perangkat
+  Future<String?> _restoreReceiptFromBase64(
+    String id,
+    String? base64Image,
+  ) async {
+    if (base64Image == null || base64Image.isEmpty) return null;
+    try {
+      final appDir = await getApplicationDocumentsDirectory();
+      final receiptsDir = Directory(p.join(appDir.path, 'receipts'));
+      if (!receiptsDir.existsSync()) {
+        await receiptsDir.create(recursive: true);
+      }
+      final targetPath = p.join(receiptsDir.path, '$id.jpg');
+      final targetFile = File(targetPath);
+      if (targetFile.existsSync()) return targetPath;
+
+      final bytes = base64Decode(base64Image);
+      await targetFile.writeAsBytes(bytes, flush: true);
+      return targetPath;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _pushExpenseToFirestore({
     required String userId,
     required String id,
@@ -139,6 +204,11 @@ class ExpenseRepository {
       localImagePath,
     );
 
+    // Fallback otomatis ke Base64 terkompresi di Firestore jika Firebase Storage tidak aktif
+    final receiptBase64 = storagePath == null
+        ? await _encodeReceiptBase64Fallback(localImagePath)
+        : null;
+
     await _firestore
         .collection('users')
         .doc(userId)
@@ -153,6 +223,7 @@ class ExpenseRepository {
           'items': itemsList,
           'notes': notes,
           'receiptStoragePath': ?storagePath,
+          'receiptImageBase64': ?receiptBase64,
           'isFromAi': isFromAi,
           'updatedAt': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
@@ -226,12 +297,49 @@ class ExpenseRepository {
           txDate = DateTime.tryParse(rawDate) ?? DateTime.now();
         }
 
+        final cloudStoragePath = data['receiptStoragePath'] as String?;
+        final cloudReceiptBase64 = data['receiptImageBase64'] as String?;
+        final hasCloudImage =
+            (cloudStoragePath != null && cloudStoragePath.isNotEmpty) ||
+            (cloudReceiptBase64 != null && cloudReceiptBase64.isNotEmpty);
+
         String? resolvedImagePath = currentLocal?.imagePath;
-        if (resolvedImagePath == null || !File(resolvedImagePath).existsSync()) {
+        final hasLocalImage =
+            resolvedImagePath != null && File(resolvedImagePath).existsSync();
+
+        if (!hasLocalImage) {
           resolvedImagePath = await _downloadReceiptFromStorage(
             id,
-            data['receiptStoragePath'] as String?,
+            cloudStoragePath,
           );
+          resolvedImagePath ??= await _restoreReceiptFromBase64(
+            id,
+            cloudReceiptBase64,
+          );
+        } else if (!hasCloudImage) {
+          // Backfill otomatis: foto lokal ada tetapi belum ter-backup ke cloud
+          final uploadedPath = await _uploadReceiptToStorage(
+            userId,
+            id,
+            resolvedImagePath,
+          );
+          final fallbackBase64 = uploadedPath == null
+              ? await _encodeReceiptBase64Fallback(resolvedImagePath)
+              : null;
+          if (uploadedPath != null || fallbackBase64 != null) {
+            try {
+              await _firestore
+                  .collection('users')
+                  .doc(userId)
+                  .collection('expenses')
+                  .doc(id)
+                  .set({
+                    'receiptStoragePath': ?uploadedPath,
+                    'receiptImageBase64': ?fallbackBase64,
+                    'updatedAt': FieldValue.serverTimestamp(),
+                  }, SetOptions(merge: true));
+            } catch (_) {}
+          }
         }
 
         final companion = ExpensesCompanion(
